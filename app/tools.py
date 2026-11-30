@@ -6,6 +6,7 @@
 
 import json
 import random
+from collections.abc import Iterable
 from datetime import datetime, timedelta, timezone
 from functools import cache
 from pathlib import Path
@@ -74,6 +75,14 @@ def search_glossary(query: str) -> str:
     )
 
 
+def _in_course(lecture: int) -> bool:
+    return 1 <= lecture <= LECTURE_COUNT
+
+
+def _listed(lectures: Iterable[int]) -> str:
+    return "・".join(str(n) for n in sorted(set(lectures)) if _in_course(n))
+
+
 def _not_in_course(lecture: int) -> str:
     return f"第{lecture}回はありません。この講座は第1回から第{LECTURE_COUNT}回までです。"
 
@@ -82,11 +91,11 @@ def get_lecture_summary(lecture: int) -> str:
     """指定した回（1始まりの整数）の講義の要点を返す。
 
     「第3回では何を学ぶ？」のように、回の内容や関係を聞かれたときに使う。
-    講座に無い回や、要点がまだ無い回を指定されたときも呼ぶ。要点がある回を返す。
+    講座に無い回や、要点がまだ無い回を指定されたときも呼ぶ。そのときは要点がある回を返す。
     """
     summaries = DATA_DIR / "lectures"
-    available = "・".join(str(int(p.stem)) for p in sorted(summaries.glob("*.md")))
-    if not 1 <= lecture <= LECTURE_COUNT:
+    available = _listed(int(p.stem) for p in summaries.glob("[0-9][0-9].md"))
+    if not _in_course(lecture):
         return f"{_not_in_course(lecture)}要点があるのは第{available}回です。"
     path = summaries / f"{lecture:02d}.md"
     if not path.exists():
@@ -98,11 +107,11 @@ def make_quiz(lecture: int) -> str:
     """指定した回（1始まりの整数）の用語から1つを選び、確認問題と答え（用語の定義）を返す。
 
     「第2回の確認問題を出して」のように、復習用の問題を求められたときに使う。
-    講座に無い回や、用語がまだ無い回を指定されたときも呼ぶ。問題を作れる回を返す。
+    講座に無い回や、用語がまだ無い回を指定されたときも呼ぶ。そのときは問題を作れる回を返す。
     """
     glossary = load_glossary()
-    available = "・".join(map(str, sorted({e["lecture"] for e in glossary})))
-    if not 1 <= lecture <= LECTURE_COUNT:
+    available = _listed(e["lecture"] for e in glossary)
+    if not _in_course(lecture):
         return f"{_not_in_course(lecture)}確認問題を作れるのは第{available}回です。"
     terms = [e for e in glossary if e["lecture"] == lecture]
     if not terms:

@@ -44,9 +44,14 @@ def test_lecture_summary_returns_the_summary_file():
 @pytest.fixture
 def summaries_of_lectures_1_and_3(tmp_path, monkeypatch):
     (tmp_path / "lectures").mkdir()
-    for lecture in (1, 3):
-        (tmp_path / "lectures" / f"{lecture:02d}.md").write_text(f"第{lecture}回の要点", encoding="utf-8")
+    for name in ("01.md", "03.md", f"{tools.LECTURE_COUNT + 1}.md", "README.md"):
+        (tmp_path / "lectures" / name).write_text(f"{name} の要点", encoding="utf-8")
     monkeypatch.setattr(tools, "DATA_DIR", tmp_path)
+
+
+@pytest.mark.usefixtures("summaries_of_lectures_1_and_3")
+def test_lecture_summary_ignores_files_that_are_not_lectures_in_the_course():
+    assert tools.get_lecture_summary(1) == "01.md の要点"
 
 
 @pytest.mark.usefixtures("summaries_of_lectures_1_and_3")

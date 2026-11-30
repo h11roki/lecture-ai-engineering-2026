@@ -7,7 +7,8 @@ app/mcp_servers.json の glossary サーバーを実際に起動し（stdio）�
 import json
 
 import pytest
-from pydantic_ai.messages import ToolCallPart, ToolReturnPart
+from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart, ToolReturnPart
+from pydantic_ai.models.function import FunctionModel
 from pydantic_ai.models.test import TestModel
 
 from app import tools
@@ -67,13 +68,18 @@ def test_glossary_server_exposes_summary_and_quiz(tmp_path):
 
 
 def test_quiz_for_a_lecture_out_of_range_returns_the_range_to_the_model(tmp_path):
-    model = TestModel(call_tools=["glossary_make_quiz"])
-    result = build_mcp_agent(_glossary_only_config(tmp_path)).run_sync("第0回のクイズを作って", model=model)
+    def ask_for_lecture_99(messages, info) -> ModelResponse:
+        if any(isinstance(part, ToolReturnPart) for message in messages for part in message.parts):
+            return ModelResponse(parts=[TextPart("第99回はありません")])
+        return ModelResponse(parts=[ToolCallPart("glossary_make_quiz", {"lecture": 99})])
 
-    [call] = _parts(result, ToolCallPart)
-    assert call.args_as_dict() == {"lecture": 0}
+    model = FunctionModel(ask_for_lecture_99)
+    result = build_mcp_agent(_glossary_only_config(tmp_path)).run_sync("第99回のクイズを作って", model=model)
+
     [returned] = _parts(result, ToolReturnPart)
-    assert f"この講座は第1回から第{tools.LECTURE_COUNT}回までです" in str(returned.content)
+    assert str(returned.content).startswith(
+        f"第99回はありません。この講座は第1回から第{tools.LECTURE_COUNT}回までです。確認問題を作れるのは第"
+    )
 
 
 def test_describe_servers_tells_command_from_url(tmp_path):
