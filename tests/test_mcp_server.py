@@ -55,6 +55,24 @@ def test_glossary_result_comes_back_through_mcp(tmp_path):
     assert result.output
 
 
+def test_glossary_server_exposes_summary_and_quiz(tmp_path):
+    model = TestModel(call_tools=[])
+    build_mcp_agent(_glossary_only_config(tmp_path)).run_sync("ツール一覧", model=model)
+
+    offered = {t.name for t in model.last_model_request_parameters.function_tools}
+    assert {"glossary_get_lecture_summary", "glossary_make_quiz"} <= offered
+
+
+def test_quiz_for_a_lecture_out_of_range_returns_the_range_to_the_model(tmp_path):
+    model = TestModel(call_tools=["glossary_make_quiz"])
+    result = build_mcp_agent(_glossary_only_config(tmp_path)).run_sync("第0回のクイズを作って", model=model)
+
+    [call] = _parts(result, ToolCallPart)
+    assert call.args_as_dict() == {"lecture": 0}
+    [returned] = _parts(result, ToolReturnPart)
+    assert "この講座は第1回から第13回までです" in str(returned.content)
+
+
 def test_describe_servers_tells_command_from_url(tmp_path):
     """コマンドで起動するサーバーと、URL で接続するサーバーを、表示で見分けられる。"""
     path = tmp_path / "mcp_servers.json"

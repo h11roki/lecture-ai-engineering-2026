@@ -16,6 +16,7 @@ DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 LOG_DIR = DATA_DIR.parent / "learning_log"
 LOG_TIMEZONE = timezone(timedelta(hours=9), "JST")
 MAX_RESULTS = 3
+LECTURE_COUNT = 13
 
 
 @cache
@@ -89,12 +90,16 @@ def make_quiz(lecture: int) -> str:
     """指定した回（1始まりの整数）の用語から1つを選び、確認問題と答え（用語の定義）を返す。
 
     「第2回の確認問題を出して」のように、復習用の問題を求められたときに使う。
+    講座に無い回や、用語がまだ無い回を指定されたときも呼ぶ。問題を作れる回を返す。
     """
     glossary = load_glossary()
+    available = "・".join(map(str, sorted({e["lecture"] for e in glossary})))
+    if not 1 <= lecture <= LECTURE_COUNT:
+        return (f"第{lecture}回はありません。この講座は第1回から第{LECTURE_COUNT}回までです。"
+                f"確認問題を作れるのは第{available}回です。")
     terms = [e for e in glossary if e["lecture"] == lecture]
     if not terms:
-        available = sorted({e["lecture"] for e in glossary})
-        return f"第{lecture}回の用語は用語集にありません。用語がある回: {', '.join(map(str, available))}"
+        return f"第{lecture}回の用語は、まだ用語集にありません。確認問題を作れるのは第{available}回です。"
     entry = random.choice(terms)
     return json.dumps(
         {"question": f"「{entry['term']}」の意味は？", "answer": entry["definition"]},

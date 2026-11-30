@@ -49,8 +49,19 @@ def test_quiz_asks_meaning_of_a_term_from_the_lecture():
     assert quiz["question"] == f"「{entry['term']}」の意味は？"
 
 
-def test_quiz_reports_lecture_without_terms():
-    assert "用語集にありません" in tools.make_quiz(0)
+@pytest.mark.parametrize("lecture", [0, tools.LECTURE_COUNT + 1, 99])
+def test_quiz_tells_the_lecture_range_for_a_lecture_that_does_not_exist(lecture):
+    message = tools.make_quiz(lecture)
+    assert message.startswith(f"第{lecture}回はありません。この講座は第1回から第13回までです。")
+    assert "確認問題を作れるのは第1・2・" in message
+
+
+def test_quiz_tells_which_lectures_have_terms_for_a_lecture_without_terms():
+    with_terms = {entry["lecture"] for entry in tools.load_glossary()}
+    lecture = max(n for n in range(1, tools.LECTURE_COUNT + 1) if n not in with_terms)
+    message = tools.make_quiz(lecture)
+    assert message.startswith(f"第{lecture}回の用語は、まだ用語集にありません。")
+    assert "確認問題を作れるのは第1・2・" in message
 
 
 class _ClockAtUtc1530:
