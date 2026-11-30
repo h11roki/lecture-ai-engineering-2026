@@ -68,6 +68,18 @@ def test_lecture_summary_tells_which_lectures_have_summaries(lecture):
     assert tools.get_lecture_summary(lecture) == f"第{lecture}回の要点は、まだありません。要点があるのは第1・3回です。"
 
 
+def test_lecture_summary_says_so_when_no_lecture_has_a_summary(tmp_path, monkeypatch):
+    (tmp_path / "lectures").mkdir()
+    monkeypatch.setattr(tools, "DATA_DIR", tmp_path)
+    assert tools.get_lecture_summary(2) == "第2回の要点は、まだありません。要点がある回は、まだありません。"
+
+
+def test_lectures_in_the_data_are_within_the_course():
+    summaries = [int(p.stem) for p in (tools.DATA_DIR / "lectures").glob("[0-9][0-9].md")]
+    glossary = [entry["lecture"] for entry in tools.load_glossary()]
+    assert all(1 <= lecture <= tools.LECTURE_COUNT for lecture in summaries + glossary)
+
+
 def test_quiz_asks_meaning_of_a_term_from_the_lecture():
     quiz = json.loads(tools.make_quiz(2))
     entry = next(t for t in tools.load_glossary() if t["definition"] == quiz["answer"])
@@ -93,6 +105,13 @@ def test_quiz_tells_the_course_range_for_a_lecture_not_in_the_course(lecture):
 @pytest.mark.parametrize("lecture", [2, tools.LECTURE_COUNT])
 def test_quiz_tells_which_lectures_have_terms(lecture):
     assert tools.make_quiz(lecture) == f"第{lecture}回の用語は、まだ用語集にありません。確認問題を作れるのは第1・3回です。"
+
+
+def test_quiz_says_so_when_no_lecture_has_terms(monkeypatch):
+    monkeypatch.setattr(tools, "load_glossary", list)
+    assert tools.make_quiz(0) == (
+        f"第0回はありません。この講座は第1回から第{tools.LECTURE_COUNT}回までです。確認問題を作れる回は、まだありません。"
+    )
 
 
 class _ClockAtUtc1530:

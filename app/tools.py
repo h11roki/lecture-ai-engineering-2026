@@ -79,8 +79,9 @@ def _in_course(lecture: int) -> bool:
     return 1 <= lecture <= LECTURE_COUNT
 
 
-def _listed(lectures: Iterable[int]) -> str:
-    return "・".join(str(n) for n in sorted(set(lectures)) if _in_course(n))
+def _lectures_with(what: str, lectures: Iterable[int]) -> str:
+    numbers = "・".join(str(n) for n in sorted(set(lectures)) if _in_course(n))
+    return f"{what}のは第{numbers}回です。" if numbers else f"{what}回は、まだありません。"
 
 
 def _not_in_course(lecture: int) -> str:
@@ -94,13 +95,13 @@ def get_lecture_summary(lecture: int) -> str:
     講座に無い回や、要点がまだ無い回を指定されたときも呼ぶ。そのときは要点がある回を返す。
     """
     summaries = DATA_DIR / "lectures"
-    available = _listed(int(p.stem) for p in summaries.glob("[0-9][0-9].md"))
-    if not _in_course(lecture):
-        return f"{_not_in_course(lecture)}要点があるのは第{available}回です。"
     path = summaries / f"{lecture:02d}.md"
-    if not path.exists():
-        return f"第{lecture}回の要点は、まだありません。要点があるのは第{available}回です。"
-    return path.read_text(encoding="utf-8")
+    if _in_course(lecture) and path.exists():
+        return path.read_text(encoding="utf-8")
+    available = _lectures_with("要点がある", (int(p.stem) for p in summaries.glob("[0-9][0-9].md")))
+    if not _in_course(lecture):
+        return f"{_not_in_course(lecture)}{available}"
+    return f"第{lecture}回の要点は、まだありません。{available}"
 
 
 def make_quiz(lecture: int) -> str:
@@ -110,17 +111,17 @@ def make_quiz(lecture: int) -> str:
     講座に無い回や、用語がまだ無い回を指定されたときも呼ぶ。そのときは問題を作れる回を返す。
     """
     glossary = load_glossary()
-    available = _listed(e["lecture"] for e in glossary)
-    if not _in_course(lecture):
-        return f"{_not_in_course(lecture)}確認問題を作れるのは第{available}回です。"
     terms = [e for e in glossary if e["lecture"] == lecture]
-    if not terms:
-        return f"第{lecture}回の用語は、まだ用語集にありません。確認問題を作れるのは第{available}回です。"
-    entry = random.choice(terms)
-    return json.dumps(
-        {"question": f"「{entry['term']}」の意味は？", "answer": entry["definition"]},
-        ensure_ascii=False,
-    )
+    if _in_course(lecture) and terms:
+        entry = random.choice(terms)
+        return json.dumps(
+            {"question": f"「{entry['term']}」の意味は？", "answer": entry["definition"]},
+            ensure_ascii=False,
+        )
+    available = _lectures_with("確認問題を作れる", (e["lecture"] for e in glossary))
+    if not _in_course(lecture):
+        return f"{_not_in_course(lecture)}{available}"
+    return f"第{lecture}回の用語は、まだ用語集にありません。{available}"
 
 
 def save_learning_log(title: str, body: str) -> str:
