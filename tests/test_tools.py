@@ -37,9 +37,30 @@ def test_search_reports_not_found():
     assert "見つかりませんでした" in tools.search_glossary("存在しない用語xyz")
 
 
-def test_lecture_summary():
+def test_lecture_summary_returns_the_summary_file():
     assert "エージェント" in tools.get_lecture_summary(3)
-    assert "まだありません" in tools.get_lecture_summary(99)
+
+
+@pytest.fixture
+def summaries_of_lectures_1_and_3(tmp_path, monkeypatch):
+    (tmp_path / "lectures").mkdir()
+    for lecture in (1, 3):
+        (tmp_path / "lectures" / f"{lecture:02d}.md").write_text(f"第{lecture}回の要点", encoding="utf-8")
+    monkeypatch.setattr(tools, "DATA_DIR", tmp_path)
+
+
+@pytest.mark.usefixtures("summaries_of_lectures_1_and_3")
+@pytest.mark.parametrize("lecture", [0, tools.LECTURE_COUNT + 1])
+def test_lecture_summary_tells_the_course_range_for_a_lecture_not_in_the_course(lecture):
+    assert tools.get_lecture_summary(lecture) == (
+        f"第{lecture}回はありません。この講座は第1回から第{tools.LECTURE_COUNT}回までです。要点があるのは第1・3回です。"
+    )
+
+
+@pytest.mark.usefixtures("summaries_of_lectures_1_and_3")
+@pytest.mark.parametrize("lecture", [2, tools.LECTURE_COUNT])
+def test_lecture_summary_tells_which_lectures_have_summaries(lecture):
+    assert tools.get_lecture_summary(lecture) == f"第{lecture}回の要点は、まだありません。要点があるのは第1・3回です。"
 
 
 def test_quiz_asks_meaning_of_a_term_from_the_lecture():
@@ -49,19 +70,24 @@ def test_quiz_asks_meaning_of_a_term_from_the_lecture():
     assert quiz["question"] == f"「{entry['term']}」の意味は？"
 
 
-@pytest.mark.parametrize("lecture", [0, tools.LECTURE_COUNT + 1, 99])
-def test_quiz_tells_the_lecture_range_for_a_lecture_that_does_not_exist(lecture):
-    message = tools.make_quiz(lecture)
-    assert message.startswith(f"第{lecture}回はありません。この講座は第1回から第13回までです。")
-    assert "確認問題を作れるのは第1・2・" in message
+@pytest.fixture
+def glossary_of_lectures_1_and_3(monkeypatch):
+    terms = [{"lecture": n, "term": f"用語{n}", "definition": f"定義{n}"} for n in (1, 3)]
+    monkeypatch.setattr(tools, "load_glossary", lambda: terms)
 
 
-def test_quiz_tells_which_lectures_have_terms_for_a_lecture_without_terms():
-    with_terms = {entry["lecture"] for entry in tools.load_glossary()}
-    lecture = max(n for n in range(1, tools.LECTURE_COUNT + 1) if n not in with_terms)
-    message = tools.make_quiz(lecture)
-    assert message.startswith(f"第{lecture}回の用語は、まだ用語集にありません。")
-    assert "確認問題を作れるのは第1・2・" in message
+@pytest.mark.usefixtures("glossary_of_lectures_1_and_3")
+@pytest.mark.parametrize("lecture", [0, tools.LECTURE_COUNT + 1])
+def test_quiz_tells_the_course_range_for_a_lecture_not_in_the_course(lecture):
+    assert tools.make_quiz(lecture) == (
+        f"第{lecture}回はありません。この講座は第1回から第{tools.LECTURE_COUNT}回までです。確認問題を作れるのは第1・3回です。"
+    )
+
+
+@pytest.mark.usefixtures("glossary_of_lectures_1_and_3")
+@pytest.mark.parametrize("lecture", [2, tools.LECTURE_COUNT])
+def test_quiz_tells_which_lectures_have_terms(lecture):
+    assert tools.make_quiz(lecture) == f"第{lecture}回の用語は、まだ用語集にありません。確認問題を作れるのは第1・3回です。"
 
 
 class _ClockAtUtc1530:

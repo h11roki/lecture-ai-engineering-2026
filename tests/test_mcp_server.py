@@ -10,6 +10,7 @@ import pytest
 from pydantic_ai.messages import ToolCallPart, ToolReturnPart
 from pydantic_ai.models.test import TestModel
 
+from app import tools
 from app.mcp_agent import (
     MCP_CONFIG,
     ConfigError,
@@ -72,7 +73,7 @@ def test_quiz_for_a_lecture_out_of_range_returns_the_range_to_the_model(tmp_path
     [call] = _parts(result, ToolCallPart)
     assert call.args_as_dict() == {"lecture": 0}
     [returned] = _parts(result, ToolReturnPart)
-    assert "この講座は第1回から第13回までです" in str(returned.content)
+    assert f"この講座は第1回から第{tools.LECTURE_COUNT}回までです" in str(returned.content)
 
 
 def test_describe_servers_tells_command_from_url(tmp_path):

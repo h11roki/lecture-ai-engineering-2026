@@ -74,15 +74,23 @@ def search_glossary(query: str) -> str:
     )
 
 
+def _not_in_course(lecture: int) -> str:
+    return f"第{lecture}回はありません。この講座は第1回から第{LECTURE_COUNT}回までです。"
+
+
 def get_lecture_summary(lecture: int) -> str:
     """指定した回（1始まりの整数）の講義の要点を返す。
 
     「第3回では何を学ぶ？」のように、回の内容や関係を聞かれたときに使う。
+    講座に無い回や、要点がまだ無い回を指定されたときも呼ぶ。要点がある回を返す。
     """
-    path = DATA_DIR / "lectures" / f"{lecture:02d}.md"
+    summaries = DATA_DIR / "lectures"
+    available = "・".join(str(int(p.stem)) for p in sorted(summaries.glob("*.md")))
+    if not 1 <= lecture <= LECTURE_COUNT:
+        return f"{_not_in_course(lecture)}要点があるのは第{available}回です。"
+    path = summaries / f"{lecture:02d}.md"
     if not path.exists():
-        available = sorted(p.stem for p in (DATA_DIR / "lectures").glob("*.md"))
-        return f"第{lecture}回の要点はまだありません。用意されている回: {', '.join(available)}"
+        return f"第{lecture}回の要点は、まだありません。要点があるのは第{available}回です。"
     return path.read_text(encoding="utf-8")
 
 
@@ -95,8 +103,7 @@ def make_quiz(lecture: int) -> str:
     glossary = load_glossary()
     available = "・".join(map(str, sorted({e["lecture"] for e in glossary})))
     if not 1 <= lecture <= LECTURE_COUNT:
-        return (f"第{lecture}回はありません。この講座は第1回から第{LECTURE_COUNT}回までです。"
-                f"確認問題を作れるのは第{available}回です。")
+        return f"{_not_in_course(lecture)}確認問題を作れるのは第{available}回です。"
     terms = [e for e in glossary if e["lecture"] == lecture]
     if not terms:
         return f"第{lecture}回の用語は、まだ用語集にありません。確認問題を作れるのは第{available}回です。"
