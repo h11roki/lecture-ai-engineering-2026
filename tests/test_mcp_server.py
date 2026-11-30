@@ -59,7 +59,9 @@ def test_glossary_server_exposes_summary_and_quiz(tmp_path):
     model = TestModel(call_tools=[])
     build_mcp_agent(_glossary_only_config(tmp_path)).run_sync("ツール一覧", model=model)
 
-    offered = {t.name for t in model.last_model_request_parameters.function_tools}
+    parameters = model.last_model_request_parameters
+    assert parameters is not None
+    offered = {t.name for t in parameters.function_tools}
     assert {"glossary_get_lecture_summary", "glossary_make_quiz"} <= offered
 
 
