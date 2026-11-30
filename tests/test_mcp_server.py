@@ -7,9 +7,11 @@ app/mcp_servers.json の glossary サーバーを実際に起動し（stdio）�
 import json
 
 import pytest
-from pydantic_ai.messages import ToolCallPart, ToolReturnPart
+from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart, ToolReturnPart
+from pydantic_ai.models.function import FunctionModel
 from pydantic_ai.models.test import TestModel
 
+from app import tools
 from app.mcp_agent import (
     MCP_CONFIG,
     ConfigError,
@@ -40,8 +42,10 @@ def test_glossary_server_exposes_search_tool(tmp_path):
     model = TestModel(call_tools=[])
     build_mcp_agent(_glossary_only_config(tmp_path)).run_sync("ツール一覧", model=model)
 
-    offered = {t.name for t in model.last_model_request_parameters.function_tools}
-    assert GLOSSARY_TOOL in offered  # 宿題でツールを足しても壊れないよう「含む」で判定
+    parameters = model.last_model_request_parameters
+    assert parameters is not None
+    offered = {t.name for t in parameters.function_tools}
+    assert {GLOSSARY_TOOL, "glossary_get_lecture_summary", "glossary_make_quiz"} <= offered  # 宿題でツールを足しても壊れないよう「含む」で判定
 
 
 def test_glossary_result_comes_back_through_mcp(tmp_path):
@@ -53,6 +57,21 @@ def test_glossary_result_comes_back_through_mcp(tmp_path):
     assert returns and returns[0].tool_name == GLOSSARY_TOOL
     assert str(returns[0].content).strip()  # 検索結果（または「見つかりませんでした」）が戻っている
     assert result.output
+
+
+def test_quiz_for_a_lecture_out_of_range_returns_the_range_to_the_model(tmp_path):
+    def ask_for_lecture_99(messages, info) -> ModelResponse:
+        if any(isinstance(part, ToolReturnPart) for message in messages for part in message.parts):
+            return ModelResponse(parts=[TextPart("第99回はありません")])
+        return ModelResponse(parts=[ToolCallPart("glossary_make_quiz", {"lecture": 99})])
+
+    model = FunctionModel(ask_for_lecture_99)
+    result = build_mcp_agent(_glossary_only_config(tmp_path)).run_sync("第99回のクイズを作って", model=model)
+
+    [returned] = _parts(result, ToolReturnPart)
+    assert str(returned.content).startswith(
+        f"第99回はありません。この講座は第1回から第{tools.LECTURE_COUNT}回までです。確認問題を作れるのは第"
+    )
 
 
 def test_describe_servers_tells_command_from_url(tmp_path):
