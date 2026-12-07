@@ -293,6 +293,9 @@ Green が 3 件未満なら 30 回を追加する
 <!-- 宿題まで書き終え、もう AWS を使わないと決めたときに片付けて、この欄を書いて push します。
      期限を過ぎても発展を続ける場合は「後で行う」を選んで予定の時期を書き、片付けたらこの欄を書き直して push します。 -->
 
-- 片付けの状況：後で行う（予定の時期：提出と PR の確認が済みしだい、12 月中に行う。`terraform destroy`、state 用のバケット、Secrets Manager の `simplechat/gemini-api-key` を削除する）
-- `terraform destroy` の最後の行：
-- state 用のバケットの削除（`delete-state-bucket.sh` の最後の行。バケット名に含まれるアカウント ID は伏せます）：
+- 片付けの状況：済（2026-12-07 16:52 頃）
+- `terraform destroy` の最後の行：`terraform plan -destroy -out=destroy.tfplan` で `Plan: 0 to add, 0 to change, 37 to destroy.`（演習の 36 件にエイリアス `live` を足した数。削除以外の操作は無い）を確かめてから、`terraform apply destroy.tfplan` で適用した。最後の行は `Apply complete! Resources: 0 added, 0 changed, 37 destroyed.`（保存した削除の計画を apply に渡すと、`Destroy complete!` ではなくこの表示になる）
+- state 用のバケットの削除（`delete-state-bucket.sh` の最後の行。バケット名に含まれるアカウント ID は伏せます）：`バケット simplechat-tfstate-<ACCOUNT_ID>-us-east-1 を削除しました。`（その前に `Versions: 42 件を削除しました。`・`DeleteMarkers: 27 件を削除しました。`。apply のたびに state の版が残っていた）
+- 発展1 のシークレット：`aws secretsmanager delete-secret --secret-id simplechat/gemini-api-key --force-delete-without-recovery` で削除した
+- 残っていないことの確認：コンソールの代わりに AWS CLI で、名前が `simplechat` で始まるものを数えた。S3・Lambda・API Gateway・Cognito・CloudWatch Logs・IAM ロール・Secrets Manager はすべて 0 件。CloudFront は一覧が空で、`cloudfront_distribution_id` を直接引くと `NoSuchDistribution` だった。最初に CloudFront を数えたときは 1 件と出たが、件数が 0 のときに CLI の `--output text` が出す `None` という文字を数えていた
+- 手元の Mac：plan のファイル（伏せていないアカウント ID とメールアドレスを含む）を削除した。`backend.hcl` はスクリプトが削除した。講座のアカウントのログインの設定（`~/.aws/config` のプロファイル）は、最終課題で使うので残した
