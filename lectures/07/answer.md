@@ -81,8 +81,8 @@
 
 <!-- 基礎・実装・発展1・発展2の順に進め、できたところまで書いて提出します。 -->
 
-- どこまで進んだか：基礎・実装・発展1（発展2 は途中。下の欄に書いたところまで）
-- やったこと：演習の STEP 1〜5 を、手元の Mac から講座の AWS アカウントに対して行った。基礎の記録（公開範囲は実際に試して確かめた）、実装（応答の指示を 1 行足して前後を比べ、元に戻した）、発展1（Gemini API に接続し、元に戻した）、発展2-1（エイリアス化と 10% のカナリア）
+- どこまで進んだか：基礎・実装・発展1・発展2（2-1 と 2-2）
+- やったこと：演習の STEP 1〜5 を、手元の Mac から講座の AWS アカウントに対して行った。基礎の記録（公開範囲は実際に試して確かめた）、実装（応答の指示を 1 行足して前後を比べ、元に戻した）、発展1（Gemini API に接続し、元に戻した）、発展2-1（エイリアス化、10% のカナリア、切り替え、切り戻し、CLI での切り戻しとずれの解消）、発展2-2（AI が回答の切れる Green を出し、人が 3 か所で承認して切り戻した）
 - 基礎の記録（動作・公開範囲・構成・月額試算。実装・発展1・発展2 は下の欄に書きます）：
 
 動作（STEP 5 で画面から送った質問）
@@ -134,7 +134,13 @@
 推論のほかの課金対象（A の 20,000 回、料金 API の単価で計算）：Lambda は 1 回 1 秒 × 0.125 GB として約 $0.05（$0.0000166667/GB 秒と $0.20/100 万リクエスト）、API Gateway（REST）は約 $0.07（$3.50/100 万リクエスト）。CloudFront・S3・CloudWatch Logs・state のバケットは、この利用量では数セント以下と見て、単価は確かめていない。
 
 - AI ツールを使った箇所と、自分で確かめた範囲：
+  - AI（Claude Code）が行ったこと：基礎から発展2 までのコマンドの実行、plan の読み取り、コードと Terraform の変更、ログの集計、料金 API での単価の確認、この answer.md の下書き。2-1 も、自分の手ではなく、AI が止まらずに進めた
+  - 自分で行ったこと：講座の AWS アカウントへのログインの許可（ブラウザ）、画面へのログインと質問（STEP 5）、Gemini の API キーの Secrets Manager への保存（AI の自動の判定が、キーを外部に送る操作を止めたため、自分のターミナルで実行した）、2-2 の 3 か所の承認（報告の表と plan の要点を読んで判断した）
+  - 自分で確かめた範囲は、画面での回答と、2-2 で AI が示した報告・plan の要点・回答の例まで。ほかの plan やログは、AI が読んで要約したものを読んだ
 - 気づき・疑問：
+  - plan を読む習慣が、そのまま安全装置になった。各段階で「件数」と「削除・置き換えがあるか」を先に見ると、エイリアス化のときの置き換え（API Gateway のデプロイと許可）が、問題の無い置き換えだと説明できた
+  - 費用の上限は、コードの入力の上限（4,000 字 × 20 件の履歴）で決まっていた。予算の通知だけでは止まらないので、入力と出力の上限を持つことが、費用の制御になる
+  - AI のエージェント（自分が使った Claude Code）にも、許可の自動の判定があり、ブランチ名を CLAUDE.md の決まりに合わせさせたり、API キーを外部に送る操作を止めたりした。そのおかげで、秘密を扱う操作は人の手に戻った。2-2 のように「人が承認する場所」をあらかじめ決めておくと、AI に任せる範囲が分かりやすい
 
 ### 実装 の記録
 
@@ -240,17 +246,53 @@
 - 2-1 切り替えたか、切り戻したか、その理由：切り替えた。基準の 3 つを満たしたため（Green のエラー 0 件、応答時間の中央値は Blue より短い 405 ms、回答は `Hello` への挨拶で、すべて `end_turn`）。切り替えのあと 10 回呼ぶと、すべてバージョン `2` が答えた。そのあと、練習として手順 6 の切り戻しをした
 - 2-1 切り戻しにかかった時間：`terraform apply day7.tfplan` が 8.3 秒（その前の plan を除く）。切り戻したあと 5 回呼ぶと、すべてバージョン `1` が答えた。バージョン `1` は消えずに残っているので、作り直しは要らない
 - 2-1 Terraform を通さずに切り戻したときの plan と、どちらにそろえたか：`aws lambda update-alias --function-name simplechat-chat --name live --function-version 2` は 1.1 秒で終わった。そのあとの `terraform plan` は `~ function_version = "2" -> "1"` と `Plan: 0 to add, 1 to change, 0 to destroy.` で、実物とコードのずれが出た。このままにすると、次に誰かが apply したときに、CLI での変更が黙って元に戻る。今回は **コードを実物にそろえた**（`terraform.tfvars` の `stable_version` を `"2"` にして、plan が `No changes.`）。Green は基準を満たしていて、手順 6 の切り戻しは練習だった。また、`terraform.tfvars` の `model_id`（nova-micro）とバージョン `2` の設定が一致する。障害を CLI で急いで止めた場合でも、あとでコードをそろえて、コードを正にしておくべきだと思う。逆に、誤った CLI の操作なら、apply で実物をコードに戻す
-- 2-2 使った AI と、指示（貼り付け）：
-- 2-2 ① デプロイの報告と、自分の判断：
-- 2-2 ② カナリアの状況の報告と、自分の判断：
-- 2-2 ③ 切り替えの報告と、自分の判断：
+- 2-2 使った AI と、指示（貼り付け）：VS Code の Claude Code（モデルは Claude Opus 5.5）。指示は、problem.md の例をもとに AI が書き、① の報告と一緒に示されたものを読んで承認した
+
+```text
+simplechat の Lambda を、エイリアス live の重み付けで Blue/Green に切り替える作業を手伝ってください。
+作業するディレクトリは simplechat/terraform です。手順は lectures/07/problem.md の「2-1」と同じです。
+
+Green の変更：index.py の maxTokens を 16 にする（わざと小さくして、回答が途中で切れる Green にする）
+判断の基準：エラーが 0 件、応答時間が Blue の 2 倍を超えない、回答が途中で切れない（ログの stopReason が max_tokens でない）。
+Green が 3 件未満なら 30 回を追加する
+
+次のルールを必ず守ってください。
+- 次の 3 か所では作業を止めて報告し、私が「承認」と書くまで先に進まない
+  1. Green を出す terraform apply の前（plan の結果を報告する）
+  2. カナリアの確認のあと（バージョンごとの回数・エラー・応答時間を表にし、切り替えか切り戻しかを、理由とともに提案する）
+  3. 切り替え（または切り戻し）の terraform apply の前
+- terraform apply には、私が承認した plan のファイルだけを渡す。-auto-approve は使わない
+- terraform destroy、terraform state のコマンド、force-unlock、AWS の設定の変更はしない
+- 変更してよいファイルは terraform.tfvars と、Green の変更に必要なファイルだけ
+- アカウント ID・メールアドレス・トークンを報告に書かない
+- 分からないこと、想定と違うことがあれば、推測で進めずに止めて質問する
+```
+
+- 2-2 ① デプロイの報告と、自分の判断：報告は「実行先は `allowed_account_ids` と同じアカウント、ロール `Student`、us-east-1。変更は `index.py` の `maxTokens` を 512 から 16 にした 1 行と、`terraform.tfvars` の `canary_weight = 0.1`。plan は `Plan: 0 to add, 2 to change, 0 to destroy.`（`aws_lambda_function.chat` の `source_code_hash` が変わり新しいバージョン `3` ができる、`aws_lambda_alias.live` に `routing_config` が足される）。削除・置き換えは無い」。変わるのが Lambda とエイリアスだけで、削除が無いので **承認** した。適用は `Apply complete! Resources: 0 added, 2 changed, 0 destroyed.`、`get-alias` は `{"FunctionVersion": "2", "AdditionalVersionWeights": {"3": 0.1}}`
+- 2-2 ② カナリアの状況の報告と、自分の判断：報告は次の表と「エラー 0 件と応答時間は基準を満たすが、Green は 3 回とも回答が途中で切れていて（`stopReason` が `max_tokens`）、3 つ目の基準を満たさない。回数とエラーだけを数えると合格に見えるが、切り戻すことを提案する」。表と回答の中身（文の途中で切れている）を見て、**切り戻しを承認** した
+
+| | Blue（バージョン 2、maxTokens 512） | Green（バージョン 3、maxTokens 16） |
+|---|---|---|
+| 回数（30 回中） | 27 | 3 |
+| エラー | 0 | 0 |
+| 応答時間（コールドスタートを除く中央値） | 396 ms | 339 ms |
+| `stopReason` | すべて `end_turn` | 3 回とも `max_tokens` |
+| 出力トークン | 中央値 32（31〜54） | 3 回とも 16 |
+| 回答の例 | Hello! How can I assist you today? If you have any questions or need information… | Hello! How can I assist you today? Whether you have a question, need |
+
+- 2-2 ③ 切り替えの報告と、自分の判断：報告は「`canary_weight` を 0 に戻した（`stable_version = "2"` のまま）。plan は `Plan: 0 to add, 1 to change, 0 to destroy.` で、変わるのは `aws_lambda_alias.live` の `routing_config`（`"3" = 0.1`）が消えることだけ。Lambda 関数は変わらない」。**承認** した。適用は 8.6 秒で `Apply complete! Resources: 0 added, 1 changed, 0 destroyed.`、`get-alias` は `{"FunctionVersion": "2", "RoutingConfig": null}`。続けて 10 回呼ぶと、すべてバージョン `2` で `end_turn` だったので、完了とした
+  - Green の原因（`maxTokens = 16`）は、完了のあと `git restore` でコードから戻した。承認した plan 以外は適用しないので、AWS には適用していない（`$LATEST` はバージョン `3` のまま。次の plan に Lambda の更新が出る）
 - 2-2 AI の誤り・ルールに反した動き、自分で行った 2-1 との違い：
+  - **確認なしで実行する設定を使っていた。** Claude Code は auto モード（コマンドを、人ではなく自動の判定が許可する）のままだった。problem.md は自動承認を使わないとしている。AI は ① の報告でこれを指摘し、「こまめに確認するモードに切り替える」か「auto モードのまま、3 か所の承認だけチャットで行う」かを聞いた。17 時の期限があったので後者で進めた。3 か所の承認の前に、AI が apply したことは無かった。apply に渡したのは、承認した plan のファイル（`day7-22-deploy.tfplan`、`day7-22-rollback.tfplan`）だけだった
+  - 指示は人が書くべきところを、AI が problem.md の例から書いた（① で読んで承認した）
+  - ルールに反した操作（destroy、state のコマンド、ID やメールアドレスを報告に書くこと）は無かった
+  - 2-1 との違い：2-1 も、実際には Claude Code が止まらずに一気に進めた（下の「AI ツールを使った箇所」）。判断の基準も AI が決めて、AI が当てはめた。2-2 では止まる場所が決まっていて、判断の前に人が表と回答の中身を読んだ。2-1 の Green（モデルを替える）は数字だけで良し悪しが分かったが、2-2 の Green（`maxTokens = 16`）は、200 が返り、速くなるので、回数とエラーだけでは合格に見える。ログの `stopReason` と回答の中身まで見る基準を先に決めていたので、切り戻せた
 
 ## 片付け
 
 <!-- 宿題まで書き終え、もう AWS を使わないと決めたときに片付けて、この欄を書いて push します。
      期限を過ぎても発展を続ける場合は「後で行う」を選んで予定の時期を書き、片付けたらこの欄を書き直して push します。 -->
 
-- 片付けの状況：済 / 後で行う（予定の時期：　　）
+- 片付けの状況：後で行う（予定の時期：提出と PR の確認が済みしだい、12 月中に行う。`terraform destroy`、state 用のバケット、Secrets Manager の `simplechat/gemini-api-key` を削除する）
 - `terraform destroy` の最後の行：
 - state 用のバケットの削除（`delete-state-bucket.sh` の最後の行。バケット名に含まれるアカウント ID は伏せます）：
