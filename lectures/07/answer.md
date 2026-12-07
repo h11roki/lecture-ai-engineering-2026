@@ -216,10 +216,30 @@
   - Green が 3 件未満なら、判断せずに 30 回を追加で呼ぶ
 - 2-1 Green の変更：`terraform.tfvars` の `model_id` を `"us.amazon.nova-lite-v1:0"` から `"us.amazon.nova-micro-v1:0"` に変えた（1 か所だけ。コードは変えない）
 - 2-1 各段階の plan の最後の行（エイリアス化・カナリア・切り替え・切り戻し）：
-- 2-1 カナリアの結果（バージョンごとの回数、ログで見た違い）：
-- 2-1 切り替えたか、切り戻したか、その理由：
-- 2-1 切り戻しにかかった時間：
-- 2-1 Terraform を通さずに切り戻したときの plan と、どちらにそろえたか：
+
+| 段階 | plan の最後の行 | 変わったもの |
+|---|---|---|
+| エイリアス化（コミット `d6b0ab3`） | `Plan: 3 to add, 3 to change, 2 to destroy.` | エイリアス `live` の作成、API Gateway の呼び出し先（`uri`）の付け替え、Lambda の `publish = false -> true`、許可（`qualifier = "live"` が付くので置き換え）とデプロイの置き換え。最初のバージョンは `1` |
+| カナリア（10%） | `Plan: 0 to add, 2 to change, 0 to destroy.` | Lambda の `MODEL_ID`（`nova-lite -> nova-micro`）と新しいバージョン `2`、エイリアスの `routing_config` の追加。適用後の `get-alias` は `{"FunctionVersion": "1", "AdditionalVersionWeights": {"2": 0.1}}` |
+| 切り替え | `Plan: 0 to add, 1 to change, 0 to destroy.` | エイリアスの `function_version = "1" -> "2"` と `routing_config` の削除 |
+| 切り戻し | `Plan: 0 to add, 1 to change, 0 to destroy.` | エイリアスの `function_version = "2" -> "1"` |
+
+- 2-1 カナリアの結果（バージョンごとの回数、ログで見た違い）：`live` を `Hello` で 30 回呼ぶと Blue 28・Green 2 だった。Green が 3 件未満なので、基準のとおり 30 回を追加し、Blue 26・Green 4。合計は Blue 54・Green 6（ほかに確認の 1 回が Green）で、すべて 200
+
+| | Blue（バージョン 1） | Green（バージョン 2） |
+|---|---|---|
+| `Using model:` | `us.amazon.nova-lite-v1:0` | `us.amazon.nova-micro-v1:0` |
+| エラー（`Error:` の行） | 0 | 0 |
+| `stopReason` | すべて `end_turn` | すべて `end_turn` |
+| 応答時間（コールドスタートを除く中央値） | 561 ms（398〜2,420 ms） | 405 ms（333〜525 ms） |
+| コールドスタートの呼び出し | 2,814 ms・2,795 ms | 2,480 ms |
+| 出力トークン（中央値、範囲） | 52（34〜335） | 40（31〜52） |
+| 回答の例 | Hello! How can I assist you today? If you have any questions or need information… | Hello! How can I assist you today? Whether you have questions, need information… |
+
+  - 1 回目の 30 回は、途中で `aws lambda invoke` が応答を待ったまま 10 分以上止まり、ログにも 1 行も出なかった（Lambda まで届いていない）。CLI に待ち時間の上限（`--cli-read-timeout 45`）を付けてやり直すと、すぐ終わった。呼び出す側にも待ち時間の上限が要る
+- 2-1 切り替えたか、切り戻したか、その理由：切り替えた。基準の 3 つを満たしたため（Green のエラー 0 件、応答時間の中央値は Blue より短い 405 ms、回答は `Hello` への挨拶で、すべて `end_turn`）。切り替えのあと 10 回呼ぶと、すべてバージョン `2` が答えた。そのあと、練習として手順 6 の切り戻しをした
+- 2-1 切り戻しにかかった時間：`terraform apply day7.tfplan` が 8.3 秒（その前の plan を除く）。切り戻したあと 5 回呼ぶと、すべてバージョン `1` が答えた。バージョン `1` は消えずに残っているので、作り直しは要らない
+- 2-1 Terraform を通さずに切り戻したときの plan と、どちらにそろえたか：`aws lambda update-alias --function-name simplechat-chat --name live --function-version 2` は 1.1 秒で終わった。そのあとの `terraform plan` は `~ function_version = "2" -> "1"` と `Plan: 0 to add, 1 to change, 0 to destroy.` で、実物とコードのずれが出た。このままにすると、次に誰かが apply したときに、CLI での変更が黙って元に戻る。今回は **コードを実物にそろえた**（`terraform.tfvars` の `stable_version` を `"2"` にして、plan が `No changes.`）。Green は基準を満たしていて、手順 6 の切り戻しは練習だった。また、`terraform.tfvars` の `model_id`（nova-micro）とバージョン `2` の設定が一致する。障害を CLI で急いで止めた場合でも、あとでコードをそろえて、コードを正にしておくべきだと思う。逆に、誤った CLI の操作なら、apply で実物をコードに戻す
 - 2-2 使った AI と、指示（貼り付け）：
 - 2-2 ① デプロイの報告と、自分の判断：
 - 2-2 ② カナリアの状況の報告と、自分の判断：
