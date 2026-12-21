@@ -33,6 +33,10 @@ jobs:
         if: env.GEMINI_API_KEY != ''
         run: uv run python -m app.gate --no-record
 
-      - name: API キーが未登録のときの知らせ
+      - name: API キーが無いときは、別のリポジトリからの PR を除いて止める
         if: env.GEMINI_API_KEY == ''
-        run: echo "::warning::GEMINI_API_KEY が Actions の secret に登録されていないので、段階1は走らせていません"
+        env:
+          FROM_OTHER_REPOSITORY: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+        run: |
+          echo "::warning::GEMINI_API_KEY が Actions の secret に登録されていないので、段階1は走らせていません"
+          test "$FROM_OTHER_REPOSITORY" = "true"
