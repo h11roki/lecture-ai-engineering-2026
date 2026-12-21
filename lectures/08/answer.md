@@ -80,6 +80,7 @@ $ uv run python -c "from app.gate import check_answer; print(check_answer('固�
 ```
 
   - テスト：`tests/test_gate.py` に、出典の書き方 8 通り（取得したページ、検索していないページ、複数ページがすべて取得済み、`p.51, 52`、複数ページの一部が未取得、別々の出典の一部が未取得、回が違う、出典なし）を parametrize で足し、`run_case` でも、取得していないページ（p.99）を出典にした回答が不合格になることを確かめた。段階 0 のテストは 46 件から 55 件になった
+  - PR のレビューで、出典の後ろの本文の数字をページと読む誤りが見つかった（「第2回・PDF p.52、3つ目の手順は…」の 3 を p.3 と読み、正しい回答を落とす）。2 つ目以降のページは、すぐ後ろに区切り・閉じ括弧・句点・行末のどれかが来るときだけ取り出すように直した（コミット `169c8ca`）。テストを 3 件足して 58 件になった
   - ゲート（`--repeat 3 --name ルールを追加`）：9 件すべてが 5 つの表示（出典・検索・検索エラーなし・根拠の回・出典のページ）で ✓、合格率 1.00 ± 0.00。時間は中央値 2.5 秒、最大 3.1 秒
 - 気づき・疑問：
   - 「出典のページ」のルールを足しても、`instructions_sha`・`tools_sha`・`eval_set_sha` など、run に記録される条件は何も変わらない。物差し（ルール）が変わったのに、run の条件には残らないので、ルールを足す前の run と足したあとの run の合格率を並べると、同じ条件の比較に見えてしまう。`judge`（今は「ルール判定（LLM 採点なし）」）に、ルールの版か指紋を入れるとよいと思った
@@ -88,7 +89,7 @@ $ uv run python -c "from app.gate import check_answer; print(check_answer('固�
 
 ### 発展
 
-- 準備：`lectures/08/gate.yml` をそのまま `.github/workflows/gate.yml` として `feat/lec08` に置いた（コミット `0914c8d`）。API キーは、fork の Actions の secret（`GEMINI_API_KEY`）に登録した。キーはファイルにもログにも出していない（Actions のログでは `***` に伏せられる）
+- 準備：`lectures/08/gate.yml` をそのまま `.github/workflows/gate.yml` として `feat/lec08` に置いた（コミット `0914c8d`。確かめたあとに 1 か所変えた。下の気づき）。API キーは、fork の Actions の secret（`GEMINI_API_KEY`）に登録した。キーはファイルにもログにも出していない（Actions のログでは `***` に伏せられる）
 - わざと落ちる変更：`feat/lec08` から `feat/lec08-gate-test` を作り、演習の STEP 2 と同じ 1 行（「根拠ごとに「第N回・PDF p.N」を付ける。…」）を `app/agent.py` から消した。`feat/lec08` への PR（#11）を出した
 - 結果：指示を消したコミットでは、PR の画面のチェックが ✗ になった。元に戻すコミットを足すと ✓ に戻った。確かめたあと、PR #11 はマージせずに閉じた
 
@@ -123,7 +124,9 @@ $ uv run python -c "from app.gate import check_answer; print(check_answer('固�
 
 - 気づき・疑問：
   - 段階0は、指示を消しても通った（演習の STEP 2 と同じ）。PR を止めたのは段階1だった。指示を変える PR を CI で止めるには、API キーを使う段階1まで走らせる必要がある
-  - ✓ は「段階1まで走って合格した」とは限らない。`gate.yml` は、secret が空なら段階1を飛ばし、警告を出すだけで成功する。GitHub のドキュメントには「secrets are not passed to the runner when a workflow is triggered from a forked repository」とある。そのため、他人の fork から来た PR は、段階0だけで ✓ になる。✓ を見るときは、段階1のステップが動いたかも見る必要がある
+  - ✓ は「段階1まで走って合格した」とは限らない。`gate.yml` は、secret が空なら段階1を飛ばし、警告を出すだけで成功する。GitHub のドキュメントには「secrets are not passed to the runner when a workflow is triggered from a forked repository」とある。そのため、他人の fork から来た PR は、段階0だけで ✓ になる。secret を消したり、期限が切れたりしたときも同じ
+    - 確かめたあと、`gate.yml` の最後のステップを変えた（コミット `c21b494`）。secret が無いとき、別のリポジトリからの PR だけは警告を出して通す。それ以外（このリポジトリのブランチからの PR と手動の実行）は失敗にする
+    - このリポジトリ自体が講座 repo の fork なので、`github.event.pull_request.head.repo.fork` は、自分のブランチからの PR でも `true` になる。だから判定は、head のリポジトリ名と `github.repository` を比べて行う
   - PR 自身が、ゲートの中身を書き換えられる。CI が checkout したのは、PR のマージ用のコミット（`refs/remotes/pull/11/merge`、`5a5c065`）だった。ドキュメントにも、`pull_request` はマージコミットの文脈で動く（「rather than in the context of the merge commit, as the `pull_request` event does」）とある。同じ PR で `data/eval/`（ベースラインと退行ケース）や `app/gate.py`、`gate.yml` を緩めれば、✓ にできてしまう（試してはいない）
   - 今の fork には、ブランチの保護もルールセットも無い（`gh api …/branches/feat/lec08/protection` は `Branch not protected`）。✗ は表示されるだけで、マージは止めていない。本当に止めるには、調べた範囲では次の 3 つが要る
     1. ブランチの保護で「Require status checks to pass before merging」を有効にし、`gate` を必須のチェックにする
