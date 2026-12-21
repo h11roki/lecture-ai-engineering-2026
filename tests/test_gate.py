@@ -45,8 +45,14 @@ def test_citation_rule():
     pytest.param("固定します（第2回・PDF p.52）。補足（第2回・PDF p.99）", False, id="別々の出典の一部が未取得"),
     pytest.param("固定します（第3回・PDF p.52）", False, id="ページ番号は同じでも回が違う"),
     pytest.param("第2回・PDF p.52、3つ目の手順で固定します", True, id="出典の後ろの本文の数字はページではない"),
+    pytest.param("第2回・PDF p.52、1、2、3 の順に固定します", True, id="出典の後ろの数字の列もページではない"),
+    pytest.param("第2回・PDF p.52、3）次に固定します", True, id="括弧で始まらない出典の後ろの番号はページではない"),
     pytest.param("第2回・PDF p.52, 99\n次の手順", False, id="行末の2つ目のページも見る"),
     pytest.param("固定します（第2回・PDF p.51, 52, 99）", False, id="3つ目のページも見る"),
+    pytest.param("**第2回・PDF p.51, 99**", False, id="太字の出典のページも見る"),
+    pytest.param("第2回・PDF p.52，99．", False, id="全角の句点で終わる出典のページも見る"),
+    pytest.param("第2回・PDF p.51, p.99 など", False, id="pを付けたページは後ろが何でも見る"),
+    pytest.param("（第2回・PDF p.51・p.99）", False, id="中黒で区切ったページも見る"),
     pytest.param("固定します。", True, id="出典がなければ、このルールでは落とさない"),
 ])
 def test_cited_pages_must_have_been_retrieved(answer, expected):

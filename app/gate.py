@@ -35,9 +35,12 @@ EXPERIMENT = "lec08-gate"
 # 回答の中の出典「第N回・PDF p.N」。N（回）を取り出す
 CITATION = re.compile(r"第\s*(\d+)\s*回\s*[・･、,]?\s*PDF\s*p\.?\s*\d+")
 CITATION_PAGES = re.compile(
-    r"第\s*(\d+)\s*回\s*[・･、,]?\s*PDF\s*(p\.?\s*\d+(?:\s*[,、，]\s*(?:p\.?\s*)?\d+(?=\s*(?:[,、，)）」。]|$)))*)",
-    re.MULTILINE,
+    r"(?P<opening>[（(【\[「]?)\s*第\s*(?P<lecture>\d+)\s*回\s*[・･、,]?\s*PDF\s*"
+    r"(?P<pages>p\.?\s*\d+(?:\s*[,、，・]\s*(?:p\.?\s*)?\d+)*)"
 )
+PAGE = re.compile(r"(?P<prefix>p\.?\s*)?(?P<number>\d+)")
+CLOSING_BRACKET = re.compile(r"\s*[）)】\]」]")
+END_OF_SENTENCE = re.compile(r"[^\S\n]*(?:[*。．.\n]|$)")
 CHECK_NAMES = {"citation": "出典", "searched": "検索", "no_search_error": "検索エラーなし", "expected_lecture": "根拠の回",
                "cited_pages_retrieved": "出典のページ"}
 
@@ -155,6 +158,19 @@ def stage0(current: dict, baseline: dict | None) -> bool:
 
 
 # ---------------------------------------------------------------- 段階1
+def cited_pages(answer: str) -> set[tuple[int, int]]:
+    found = set()
+    for citation in CITATION_PAGES.finditer(answer):
+        pages = list(PAGE.finditer(citation["pages"]))
+        rest = answer[citation.end():]
+        bracket_closes = bool(citation["opening"]) and CLOSING_BRACKET.match(rest)
+        if not (bracket_closes or END_OF_SENTENCE.match(rest)):
+            while pages and not pages[-1]["prefix"]:
+                pages.pop()
+        found |= {(int(citation["lecture"]), int(page["number"])) for page in pages}
+    return found
+
+
 def check_answer(answer: str, called: list[str], search_errors: list[str], expect_lecture: int,
                  retrieved: set[tuple[int, int]]) -> dict:
     """ルールで判定する。どれも LLM を呼ばずに決まる。
@@ -162,14 +178,12 @@ def check_answer(answer: str, called: list[str], search_errors: list[str], expec
     retrieved は、検索で取得したページの (回, ページ) の集まり。例: {(2, 51), (2, 52)}
     """
     cited = {int(n) for n in CITATION.findall(answer)}
-    cited_pages = {(int(lecture), int(page))
-                   for lecture, pages in CITATION_PAGES.findall(answer) for page in re.findall(r"\d+", pages)}
     return {
         "citation": bool(cited),
         "searched": "search_materials" in called,
         "no_search_error": not search_errors,
         "expected_lecture": expect_lecture in cited,
-        "cited_pages_retrieved": cited_pages <= retrieved,
+        "cited_pages_retrieved": cited_pages(answer) <= retrieved,
     }
 
 
