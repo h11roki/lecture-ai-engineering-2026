@@ -16,6 +16,7 @@ LLM による採点は使わない。安い検査から順に走らせる、と�
 
 import argparse
 import hashlib
+import inspect
 import json
 import re
 import statistics
@@ -35,12 +36,13 @@ EXPERIMENT = "lec08-gate"
 # 回答の中の出典「第N回・PDF p.N」。N（回）を取り出す
 CITATION = re.compile(r"第\s*(\d+)\s*回\s*[・･、,]?\s*PDF\s*p\.?\s*\d+")
 CITATION_PAGES = re.compile(
-    r"(?P<opening>[（(【\[「]?)\s*第\s*(?P<lecture>\d+)\s*回\s*[・･、,]?\s*PDF\s*"
-    r"(?P<pages>p\.?\s*\d+(?:\s*[,、，・]\s*(?:p\.?\s*)?\d+)*)"
+    r"第\s*(?P<lecture>\d+)\s*回\s*[・･、,]?\s*PDF\s*"
+    r"(?P<pages>p\.?\s*\d+(?:[^\S\n]*[,、，・][^\S\n]*(?:p\.?[^\S\n]*)?\d+)*)"
 )
 PAGE = re.compile(r"(?P<prefix>p\.?\s*)?(?P<number>\d+)")
-CLOSING_BRACKET = re.compile(r"\s*[）)】\]」]")
-END_OF_SENTENCE = re.compile(r"[^\S\n]*(?:[*。．.\n]|$)")
+OPENING_BRACKETS, CLOSING_BRACKETS = "（(【[「", "）)】]」"
+CLOSING_BRACKET = re.compile(rf"[^\S\n]*[{re.escape(CLOSING_BRACKETS)}]")
+END_OF_PAGE_LIST = re.compile(r"[^\S\n]*(?:[*。．\n]|\.(?=\s|$)|[,、，][^\S\n]*第|$)")
 CHECK_NAMES = {"citation": "出典", "searched": "検索", "no_search_error": "検索エラーなし", "expected_lecture": "根拠の回",
                "cited_pages_retrieved": "出典のページ"}
 
@@ -51,6 +53,7 @@ CATEGORIES = {
     "参照データ": ["index_sha", "embedding_model", "rag_top_k"],
     "行動（ツール）": ["tools_sha"],
     "物差し（評価セット）": ["eval_set", "eval_set_sha"],
+    "物差し（判定のルール）": ["judge", "judge_sha"],
 }
 
 
@@ -129,6 +132,8 @@ def fingerprint(agent_module, config: dict) -> dict:
         "eval_set": f"{config['eval_set']} {config['eval_set_version']}",
         "eval_set_sha": sha((ROOT / config["eval_set"]).read_bytes()),
         "judge": "ルール判定（LLM 採点なし）",
+        "judge_sha": sha(inspect.getsource(check_answer) + inspect.getsource(cited_pages) + "".join(
+            pattern.pattern for pattern in (CITATION, CITATION_PAGES, PAGE, CLOSING_BRACKET, END_OF_PAGE_LIST))),
     }
 
 
@@ -163,8 +168,10 @@ def cited_pages(answer: str) -> set[tuple[int, int]]:
     for citation in CITATION_PAGES.finditer(answer):
         pages = list(PAGE.finditer(citation["pages"]))
         rest = answer[citation.end():]
-        bracket_closes = bool(citation["opening"]) and CLOSING_BRACKET.match(rest)
-        if not (bracket_closes or END_OF_SENTENCE.match(rest)):
+        line_before = answer[:citation.start()].rsplit("\n", 1)[-1]
+        inside_brackets = max(map(line_before.rfind, OPENING_BRACKETS)) > max(map(line_before.rfind, CLOSING_BRACKETS))
+        bracket_closes = inside_brackets and CLOSING_BRACKET.match(rest)
+        if not (bracket_closes or END_OF_PAGE_LIST.match(rest)):
             while pages and not pages[-1]["prefix"]:
                 pages.pop()
         found |= {(int(citation["lecture"]), int(page["number"])) for page in pages}

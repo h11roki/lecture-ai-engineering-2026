@@ -53,6 +53,10 @@ def test_citation_rule():
     pytest.param("第2回・PDF p.52，99．", False, id="全角の句点で終わる出典のページも見る"),
     pytest.param("第2回・PDF p.51, p.99 など", False, id="pを付けたページは後ろが何でも見る"),
     pytest.param("（第2回・PDF p.51・p.99）", False, id="中黒で区切ったページも見る"),
+    pytest.param("第2回・PDF p.52, 0.1 の学習率で固定します", True, id="出典の後ろの小数はページではない"),
+    pytest.param("第2回・PDF p.52、\n1. 最初に固定します", True, id="次の行の番号はページではない"),
+    pytest.param("（出典：第2回・PDF p.51, 99）", False, id="括弧の中のラベルの後ろの出典のページも見る"),
+    pytest.param("第2回・PDF p.51, 99、第2回・PDF p.52", False, id="次の出典の前のページも見る"),
     pytest.param("固定します。", True, id="出典がなければ、このルールでは落とさない"),
 ])
 def test_cited_pages_must_have_been_retrieved(answer, expected):
@@ -113,6 +117,14 @@ def test_fingerprint_detects_instruction_change(monkeypatch):
     monkeypatch.setattr(agent_module, "INSTRUCTIONS", agent_module.INSTRUCTIONS + "- 口調はていねいにする。\n")
     after = gate.fingerprint(agent_module, config)
     assert gate.changed_categories(after, before) == ["指示"]
+
+
+def test_fingerprint_detects_rule_change(monkeypatch):
+    config = gate.load_gate_config()
+    before = gate.fingerprint(agent_module, config)
+    monkeypatch.setattr(gate, "cited_pages", lambda answer: set())
+    after = gate.fingerprint(agent_module, config)
+    assert gate.changed_categories(after, before) == ["物差し（判定のルール）"]
 
 
 def test_regression_cases_are_well_formed():
