@@ -34,7 +34,10 @@ EXPERIMENT = "lec08-gate"
 
 # 回答の中の出典「第N回・PDF p.N」。N（回）を取り出す
 CITATION = re.compile(r"第\s*(\d+)\s*回\s*[・･、,]?\s*PDF\s*p\.?\s*\d+")
-CITATION_PAGES = re.compile(r"第\s*(\d+)\s*回\s*[・･、,]?\s*PDF\s*(p\.?\s*\d+(?:\s*[,、，]\s*(?:p\.?\s*)?\d+)*)")
+CITATION_PAGES = re.compile(
+    r"第\s*(\d+)\s*回\s*[・･、,]?\s*PDF\s*(p\.?\s*\d+(?:\s*[,、，]\s*(?:p\.?\s*)?\d+(?=\s*(?:[,、，)）」。]|$)))*)",
+    re.MULTILINE,
+)
 CHECK_NAMES = {"citation": "出典", "searched": "検索", "no_search_error": "検索エラーなし", "expected_lecture": "根拠の回",
                "cited_pages_retrieved": "出典のページ"}
 
